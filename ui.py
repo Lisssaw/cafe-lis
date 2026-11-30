@@ -87,7 +87,6 @@ class Transition:
     def update(self):
         if not self.active:
             return
-
         if self.target_alpha == 255:
             self.alpha = min(self.alpha + self.speed, 255)
             if self.alpha >= 255:
@@ -110,10 +109,10 @@ class HUD:
     def __init__(self, font_ui, font_small):
         self.font = font_ui
         self.font_small = font_small
-        self.day = 12
+        self.day = 1
         self.weekday = 'ВТОРНИК'
-        self.time = '19:45'
-        self.coins = 12580
+        self.time = '09:00'
+        self.coins = 0
 
     def draw(self, surface):
         panel = pygame.Rect(0, 0, SCREEN_WIDTH, 60)
@@ -155,35 +154,19 @@ class DialogueBox:
         self.name = ''
         self.text = ''
         self.visible = False
-        self.char_index = 0
-        self.timer = 0
-        self.displayed_text = ''  # Для отладки
 
     def show(self, name, text):
         self.name = name
         self.text = text
-        self.char_index = 0
         self.visible = True
-        self.timer = 0
-        self.displayed_text = text  # Сохраняем для отладки
-        print(f"DialogueBox.show: name={name}, text={text}")  # Отладка
 
     def hide(self):
         self.visible = False
-
-    def update(self, dt):
-        if not self.visible:
-            return
-        self.timer += dt
-        if self.timer > 30:
-            self.char_index = min(self.char_index + 2, len(self.text))
-            self.timer = 0
 
     def draw(self, surface):
         if not self.visible:
             return
 
-        # Фон окна
         pygame.draw.rect(surface, COLORS['red_dark'], self.rect)
         pygame.draw.rect(surface, COLORS['gold'], self.rect, width=3)
 
@@ -191,18 +174,14 @@ class DialogueBox:
                        self.rect.bottomleft, self.rect.bottomright]:
             pygame.draw.circle(surface, COLORS['gold_light'], corner, 6)
 
-        # Табличка с именем
         name_box = pygame.Rect(self.rect.x + 20, self.rect.y - 25, 300, 30)
         pygame.draw.rect(surface, COLORS['panel_bg'], name_box)
         pygame.draw.rect(surface, COLORS['gold'], name_box, width=2)
         name_surf = self.font_name.render(self.name, True, COLORS['gold_light'])
         surface.blit(name_surf, (name_box.x + 15, name_box.y + 3))
 
-        # Текст — рисуем ВЕСЬ сразу, не по буквам
-        displayed = self.text[:self.char_index] if self.char_index < len(self.text) else self.text
-
-        # Перенос строк
-        words = displayed.split(' ')
+        # Перенос строк, текст рисуется СРАЗУ и БЕЛЫМ цветом
+        words = self.text.split(' ')
         lines = []
         current_line = ''
         for word in words:
@@ -215,9 +194,8 @@ class DialogueBox:
         if current_line:
             lines.append(current_line)
 
-        # Рисуем текст БЕЛЫМ цветом
         y = self.rect.y + 40
         for line in lines:
-            txt = self.font_text.render(line.strip(), True, (255, 255, 255))  # Белый текст
+            txt = self.font_text.render(line.strip(), True, (255, 255, 255))
             surface.blit(txt, (self.rect.x + 30, y))
             y += 35

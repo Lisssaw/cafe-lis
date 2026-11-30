@@ -13,194 +13,17 @@ MAX_VISITORS = 5
 SPAWN_MIN_INTERVAL = 8000
 SPAWN_MAX_INTERVAL = 18000
 
-# ТОЧНЫЕ координаты стульев на фоне (подобранные под реальные позиции)
-# 4 группы по 3 стула
 CHAIRS = [
-    # Группа 1 (левая) - x=200
-    (200, 340),  # верхний
-    (200, 420),  # средний
-    (200, 510),  # нижний
-    # Группа 2 - x=450
-    (450, 340),
-    (450, 420),
-    (450, 510),
-    # Группа 3 - x=700
-    (700, 340),
-    (700, 420),
-    (700, 510),
-    # Группа 4 (правая) - x=950
-    (950, 340),
-    (950, 420),
-    (950, 510),
+    (210, 340), (210, 430), (210, 520),
+    (360, 340), (360, 430), (360, 520),
+    (580, 340), (580, 430), (580, 520),
+    (720, 340), (720, 430), (720, 520),
+    (940, 340), (940, 430), (940, 520),
+    (1090, 340), (1090, 430), (1090, 520),
 ]
 
-
-class Visitor:
-    def __init__(self, name, chair_index, patience=60000):
-        self.name = name
-        self.chair_index = chair_index
-        self.patience = 100.0
-        self.max_patience_ms = patience
-        self.order = None
-        self.state = 'entering'
-        self.x = 1250
-        self.y = 650
-        self.target_x = 0
-        self.target_y = 0
-        self.eat_timer = 0
-        self.think_timer = 0
-
-    def update(self, dt, chairs):
-        cx, cy = chairs[self.chair_index]
-        self.target_x, self.target_y = cx, cy
-
-        if self.state == 'entering':
-            speed = 0.08
-            dx = self.target_x - self.x
-            dy = self.target_y - self.y
-            if abs(dx) < 3 and abs(dy) < 3:
-                self.state = 'sitting'
-            else:
-                self.x += dx * speed
-                self.y += dy * speed
-
-        elif self.state == 'sitting':
-            pass
-
-        elif self.state == 'thinking':
-            self.think_timer += dt
-            if self.think_timer > 1500:
-                self.think_timer = 0
-                self.state = 'waiting'
-
-        elif self.state == 'waiting':
-            self.patience -= (dt / self.max_patience_ms) * 100
-            if self.patience <= 0:
-                self.patience = 0
-                self.state = 'leaving'
-                if self.order:
-                    self.order.cancel()
-
-        elif self.state == 'eating':
-            self.eat_timer += dt
-            if self.eat_timer > 4000:
-                self.state = 'leaving'
-
-        elif self.state == 'leaving':
-            dx = 1280 - self.x
-            dy = 700 - self.y
-            self.x += dx * 0.1
-            self.y += dy * 0.1
-            if abs(dx) < 20 and abs(dy) < 20:
-                self.state = 'gone'
-
-    def choose_dish(self, dishes):
-        return random.choice(dishes)
-
-    def take_order(self, dish):
-        if self.order is not None:
-            return None
-        from models import Order
-        self.order = Order(self, [dish])
-        return self.order
-
-    def deliver(self):
-        if not self.order:
-            return 0
-        if self.patience <= 0:
-            self.order.cancel()
-            return 0
-        self.order.status = OrderStatus.DELIVERED
-        payment = self.order.cost
-        tip = int(payment * (self.patience / 100) * 0.3)
-        self.order.status = OrderStatus.COMPLETED
-        self.order = None
-        self.state = 'eating'
-        return payment + tip
-
-
-class Player:
-    def __init__(self, x, y):
-        self.x = x
-        self.y = y
-        self.target_x = x
-        self.target_y = y
-        self.speed = 0.12
-        self.holding_order = None
-        self.rect = pygame.Rect(x, y, 40, 40)
-
-    def move_to(self, x, y):
-        self.target_x = x
-        self.target_y = y
-
-    def update(self):
-        dx = self.target_x - self.x
-        dy = self.target_y - self.y
-        if abs(dx) > 2 or abs(dy) > 2:
-            self.x += dx * self.speed
-            self.y += dy * self.speed
-        self.rect.topleft = (self.x, self.y)
-
-    def reached_target(self):
-        dx = self.target_x - self.x
-        dy = self.target_y - self.y
-        return abs(dx) < 5 and abs(dy) < 5
-
-
-class Kitchen:
-    def __init__(self, x, y):
-        self.x = x
-        self.y = y
-        self.queue = []
-
-    def add(self, order):
-        self.queue.append(order)
-
-    def update(self, dt):
-        for order in list(self.queue):
-            if order.status == OrderStatus.COOKING:
-                order.cook_progress += dt
-                if order.cook_progress >= order.total_cook_time:
-                    order.status = OrderStatus.READY
-
-    def take_ready(self):
-        for order in self.queue:
-            if order.status == OrderStatus.READY:
-                self.queue.remove(order)
-                return order
-        return None
-
-    def has_ready(self):
-        return any(o.status == OrderStatus.READY for o in self.queue)
-
-
-class GameDay:
-    def __init__(self, number, start_hour=9, end_hour=23, duration_ms=300000):
-        self.number = number
-        self.start_hour = start_hour
-        self.end_hour = end_hour
-        self.duration = duration_ms
-        self.elapsed = 0
-        self.earned = 0
-        self.tips = 0
-        self.served = 0
-        self.errors = 0
-        self.left = 0
-
-    def update(self, dt):
-        self.elapsed += dt
-
-    @property
-    def finished(self):
-        return self.elapsed >= self.duration
-
-    @property
-    def time_string(self):
-        progress = self.elapsed / self.duration
-        total_game_minutes = int(progress * (self.end_hour - self.start_hour) * 60)
-        hour = self.start_hour + total_game_minutes // 60
-        minute = total_game_minutes % 60
-        return f'{hour:02d}:{minute:02d}'
+# НОВЫЙ РАЗМЕР МОДЕЛЕК
+CHAR_SCALE = 0.1
 
 
 class GameScene:
@@ -226,7 +49,9 @@ class GameScene:
         self.spawn_timer = 0
         self.next_spawn_delay = self._random_spawn_delay()
 
-        self.hint_text = 'Кликни по посетителю, чтобы он сделал заказ.'
+        self.hint_text = 'Кликни по посетителю, чтобы принять заказ.'
+        self.pending_action = None
+        self.pending_visitor = None
 
         try:
             self.bg = pygame.image.load(ASSETS['bg_restaurant']).convert()
@@ -236,6 +61,19 @@ class GameScene:
 
     def _random_spawn_delay(self):
         return random.randint(SPAWN_MIN_INTERVAL, SPAWN_MAX_INTERVAL)
+
+    def _draw_chibi_centered(self, surface, character, center_x, center_y, scale):
+        img = character.chibi
+        if img is None:
+            pygame.draw.rect(surface, (100, 100, 200),
+                             (center_x - 15, center_y - 20, 30, 40))
+            return
+        w = int(img.get_width() * scale)
+        h = int(img.get_height() * scale)
+        scaled = pygame.transform.scale(img, (w, h))
+        draw_x = center_x - w // 2
+        draw_y = center_y - h // 2
+        surface.blit(scaled, (draw_x, draw_y))
 
     def handle_event(self, event):
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
@@ -252,41 +90,23 @@ class GameScene:
         if (abs(mx - self.kitchen.x) < 100 and abs(my - self.kitchen.y) < 60):
             self.player.move_to(self.kitchen.x, self.kitchen.y + 50)
             self.pending_action = 'kitchen'
+            self.pending_visitor = None
             return
 
         # Клик по посетителю
         for v in self.visitors:
             if v.state in ('gone', 'leaving', 'entering'):
                 continue
-            if abs(mx - v.x) < 35 and abs(my - v.y) < 40:
-                self._interact_with_visitor(v)
+            if abs(mx - v.x) < 30 and abs(my - v.y) < 30:
+                # Игрок идёт к посетителю
+                self.player.move_to(v.x, v.y + 30)
+                self.pending_action = 'visitor'
+                self.pending_visitor = v
+                self.hint_text = f'Иду к {v.name}...'
                 return
-
-    def _interact_with_visitor(self, v):
-        if v.state == 'sitting' and v.order is None:
-            v.state = 'thinking'
-            v.think_timer = 0
-            self.hint_text = f'{v.name} думает над заказом...'
-            return
-
-        if v.state == 'thinking':
-            self.hint_text = f'{v.name} ещё думает...'
-            return
-
-        if v.state == 'waiting':
-            if v.order and v.order.status == OrderStatus.COOKING:
-                self.hint_text = f'Заказ для {v.name} готовится на кухне.'
-                return
-            if v.order and v.order.status == OrderStatus.READY:
-                self.hint_text = f'Заказ для {v.name} готов! Забери на кухне.'
-                return
-
-        if v.state == 'eating':
-            self.hint_text = f'{v.name} ест, не мешай.'
-            return
 
     def _execute_pending_action(self):
-        if not hasattr(self, 'pending_action'):
+        if self.pending_action is None:
             return
 
         action = self.pending_action
@@ -305,7 +125,16 @@ class GameScene:
             else:
                 self.hint_text = 'На кухне нет готовых заказов.'
 
+        elif action == 'visitor':
+            v = self.pending_visitor
+            if v and v.state == 'sitting' and v.order is None:
+                # Посетитель начинает думать (1.5 сек)
+                v.state = 'thinking'
+                v.think_timer = 0
+                self.hint_text = f'{v.name} думает над заказом...'
+
         self.pending_action = None
+        self.pending_visitor = None
 
     def spawn_visitor(self):
         occupied = set(v.chair_index for v in self.visitors
@@ -326,34 +155,41 @@ class GameScene:
     def update(self, dt):
         self.player.update()
 
-        if self.player.reached_target() and hasattr(self, 'pending_action'):
+        # Если дошла до цели — выполнить действие
+        if self.player.reached_target() and self.pending_action is not None:
             self._execute_pending_action()
 
         # Обработка думающих посетителей
         for v in self.visitors:
             if v.state == 'thinking':
                 v.update(dt, CHAIRS)
+                # Когда думание закончилось — выбирает блюдо
                 if v.state == 'waiting':
                     dish = v.choose_dish(self.dishes)
                     v.take_order(dish)
                     dialogue_text = f'Я бы хотел {dish.name}, пожалуйста.'
-                    print(f"Вызываю dialogue.show с текстом: {dialogue_text}")  # Отладка
                     self.dialogue.show(v.name, dialogue_text)
                     self.hint_text = f'{v.name} заказал {dish.name}. Неси заказ на кухню.'
 
+        # Кухня
         self.kitchen.update(dt)
+
+        # День
         self.day.update(dt)
 
+        # Спавн посетителей
         self.spawn_timer += dt
         if self.spawn_timer >= self.next_spawn_delay:
             self.spawn_timer = 0
             self.next_spawn_delay = self._random_spawn_delay()
             self.spawn_visitor()
 
+        # Обновление посетителей (кроме думающих — они уже обновлены выше)
         for v in self.visitors:
-            if v.state not in ('thinking',):
+            if v.state != 'thinking':
                 v.update(dt, CHAIRS)
 
+        # Удаление ушедших
         for v in self.visitors:
             if v.state == 'gone':
                 if v.order and v.order.status not in (OrderStatus.COMPLETED, OrderStatus.CANCELLED):
@@ -361,9 +197,11 @@ class GameScene:
                     self.day.errors += 1
         self.visitors = [v for v in self.visitors if v.state != 'gone']
 
+        # HUD
         self.hud.time = self.day.time_string
         self.hud.coins = self.day.earned + self.day.tips
 
+        # Конец дня
         if self.day.finished:
             self.game.end_day({
                 'served': self.day.served,
@@ -403,20 +241,27 @@ class GameScene:
         for v in self.visitors:
             if v.state == 'gone':
                 continue
-            # Рисуем посетителя ТОЧНО на стуле (смещение -12 по X, -20 по Y от центра стула)
-            self.characters['delone'].draw_chibi(surface, v.x - 12, v.y - 20, scale=0.1)
+
+            self._draw_chibi_centered(surface, self.characters['delone'],
+                                      v.x, v.y, CHAR_SCALE)
 
             # Полоска терпения
-            bar_w = 35
-            bar = pygame.Rect(v.x - bar_w // 2, v.y - 35, bar_w, 5)
-            pygame.draw.rect(surface, (40, 40, 40), bar)
+            bar_w = 40
+            bar_h = 6
+            bar_x = v.x - bar_w // 2
+            bar_y = v.y - 40
+            pygame.draw.rect(surface, (40, 40, 40), (bar_x, bar_y, bar_w, bar_h))
             fill = int(bar_w * v.patience / 100)
-            color = (80, 200, 80) if v.patience > 50 else \
-                    (220, 200, 60) if v.patience > 20 else (220, 60, 60)
-            pygame.draw.rect(surface, color, (bar.x, bar.y, fill, bar.h))
+            if v.patience > 50:
+                color = (80, 200, 80)
+            elif v.patience > 20:
+                color = (220, 200, 60)
+            else:
+                color = (220, 60, 60)
+            pygame.draw.rect(surface, color, (bar_x, bar_y, fill, bar_h))
 
             # Статус
-            status = {'entering': 'Идёт...', 'sitting': 'Сел',
+            status = {'entering': 'Идёт...', 'sitting': 'Ждёт',
                       'thinking': 'Думает...', 'waiting': 'Ждёт заказ',
                       'eating': 'Ест', 'leaving': 'Уходит'}.get(v.state, '')
             if v.order and v.order.status == OrderStatus.COOKING:
@@ -424,18 +269,20 @@ class GameScene:
             elif v.order and v.order.status == OrderStatus.READY:
                 status = 'Готово!'
             st = self.font_small.render(status, True, COLORS['cream'])
-            surface.blit(st, (v.x - st.get_width() // 2, v.y - 48))
+            st_x = v.x - st.get_width() // 2
+            st_y = v.y - 55
+            surface.blit(st, (st_x, st_y))
 
         # Официант
-        self.characters['heroine'].draw_chibi(surface, self.player.x - 12,
-                                              self.player.y - 20, scale=0.1)
+        self._draw_chibi_centered(surface, self.characters['heroine'],
+                                  self.player.x, self.player.y, CHAR_SCALE)
 
         # Индикатор что несём
         if self.player.holding_order:
             pygame.draw.circle(surface, COLORS['gold_light'],
-                               (self.player.x + 10, self.player.y - 10), 6)
+                               (self.player.x + 10, self.player.y - 15), 6)
             pygame.draw.circle(surface, COLORS['gold'],
-                               (self.player.x + 10, self.player.y - 10), 6, 2)
+                               (self.player.x + 10, self.player.y - 15), 6, 2)
 
         self.hud.draw(surface)
 
@@ -447,7 +294,9 @@ class GameScene:
         surface.blit(hint, (20, SCREEN_HEIGHT - 32))
 
         # Счётчик посетителей
-        count_text = self.font.render(f'Посетителей: {len([v for v in self.visitors if v.state not in ("gone", "leaving", "entering")])}/{MAX_VISITORS}',
+        active = len([v for v in self.visitors
+                      if v.state not in ('gone', 'leaving', 'entering')])
+        count_text = self.font.render(f'Посетителей: {active}/{MAX_VISITORS}',
                                       True, COLORS['cream'])
         surface.blit(count_text, (SCREEN_WIDTH - 200, SCREEN_HEIGHT - 35))
 

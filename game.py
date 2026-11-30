@@ -13,6 +13,7 @@ class Game:
         pygame.display.set_caption('Нефритовые Лозы — Ресторан')
         self.clock = pygame.time.Clock()
         self.running = True
+        self.fullscreen = True
 
         self.scenes = {}
         self.current_scene = None
@@ -20,6 +21,14 @@ class Game:
         self.scenes['menu'] = MainMenu(self)
         self.scenes['game'] = GameScene(self)
         self.change_scene('menu')
+
+    def toggle_fullscreen(self):
+        """Переключение полного экрана по ESC."""
+        self.fullscreen = not self.fullscreen
+        if self.fullscreen:
+            self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN)
+        else:
+            self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 
     def change_scene(self, name):
         if name == 'menu':
@@ -38,12 +47,8 @@ class Game:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.running = False
-                # ESC — выход из полного экрана
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    if self.screen.get_flags() & pygame.FULLSCREEN:
-                        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-                    else:
-                        self.screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN)
+                    self.toggle_fullscreen()
                 self.current_scene.handle_event(event)
 
             self.current_scene.update(dt)

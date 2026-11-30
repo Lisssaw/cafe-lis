@@ -1,4 +1,5 @@
 import json
+import random
 import pygame
 from enum import Enum
 
@@ -51,34 +52,47 @@ class Order:
 
 
 class Visitor:
-    def __init__(self, name, table_index, patience=60000):
+    def __init__(self, name, chair_index, patience=60000):
         self.name = name
-        self.table_index = table_index
+        self.chair_index = chair_index
         self.patience = 100.0
         self.max_patience_ms = patience
         self.order = None
-        self.state = 'walking'
-        self.x = 1200
+        self.state = 'entering'
+        self.x = 1250
         self.y = 650
         self.target_x = 0
         self.target_y = 0
         self.eat_timer = 0
+        self.think_timer = 0
 
-    def update(self, dt, tables):
-        tx, ty = tables[self.table_index]
-        self.target_x, self.target_y = tx, ty - 30
+    def update(self, dt, chairs):
+        cx, cy = chairs[self.chair_index]
+        self.target_x, self.target_y = cx, cy
 
-        if self.state == 'walking':
-            speed = 0.12
+        if self.state == 'entering':
+            speed = 0.08
             dx = self.target_x - self.x
             dy = self.target_y - self.y
-            if abs(dx) < 2 and abs(dy) < 2:
-                self.state = 'waiting'
+            if abs(dx) < 3 and abs(dy) < 3:
+                self.state = 'sitting'
             else:
                 self.x += dx * speed
                 self.y += dy * speed
 
+        elif self.state == 'sitting':
+            # Ждёт клика игрока, терпение НЕ падает
+            pass
+
+        elif self.state == 'thinking':
+            # Думает над заказом (1.5 секунды)
+            self.think_timer += dt
+            if self.think_timer > 1500:
+                self.think_timer = 0
+                self.state = 'waiting'
+
         elif self.state == 'waiting':
+            # Ждёт заказ, терпение ПАДАЕТ
             self.patience -= (dt / self.max_patience_ms) * 100
             if self.patience <= 0:
                 self.patience = 0
@@ -88,28 +102,25 @@ class Visitor:
 
         elif self.state == 'eating':
             self.eat_timer += dt
-            if self.eat_timer > 5000:
+            if self.eat_timer > 4000:
                 self.state = 'leaving'
 
         elif self.state == 'leaving':
-            dx = 1250 - self.x
-            dy = 680 - self.y
+            dx = 1280 - self.x
+            dy = 700 - self.y
             self.x += dx * 0.1
             self.y += dy * 0.1
-            if abs(dx) < 10 and abs(dy) < 10:
+            if abs(dx) < 20 and abs(dy) < 20:
                 self.state = 'gone'
 
-    def take_order(self, dishes):
+    def choose_dish(self, dishes):
+        return random.choice(dishes)
+
+    def take_order(self, dish):
         if self.order is not None:
             return None
-        self.order = Order(self, dishes)
+        self.order = Order(self, [dish])
         return self.order
-
-    def send_to_kitchen(self):
-        if self.order and self.order.status == OrderStatus.ACCEPTED:
-            self.order.status = OrderStatus.COOKING
-            return True
-        return False
 
     def deliver(self):
         if not self.order:
@@ -132,17 +143,15 @@ class Player:
         self.y = y
         self.target_x = x
         self.target_y = y
-        self.speed = 0.15
+        self.speed = 0.12
         self.holding_order = None
         self.rect = pygame.Rect(x, y, 40, 40)
 
     def move_to(self, x, y):
-        """Установить цель движения (клик)."""
         self.target_x = x
         self.target_y = y
 
     def update(self):
-        """Движение к цели."""
         dx = self.target_x - self.x
         dy = self.target_y - self.y
         if abs(dx) > 2 or abs(dy) > 2:
@@ -167,9 +176,10 @@ class Kitchen:
 
     def update(self, dt):
         for order in list(self.queue):
-            order.update_cooking(dt)
-            if order.status == OrderStatus.READY:
-                self.queue.remove(order)
+            if order.status == OrderStatus.COOKING:
+                order.cook_progress += dt
+                if order.cook_progress >= order.total_cook_time:
+                    order.status = OrderStatus.READY
 
     def take_ready(self):
         for order in self.queue:
@@ -187,7 +197,7 @@ class GameDay:
         self.number = number
         self.start_hour = start_hour
         self.end_hour = end_hour
-        self.duration = duration_ms  # 5 минут реального времени = 14 часов игрового
+        self.duration = duration_ms
         self.elapsed = 0
         self.earned = 0
         self.tips = 0
@@ -204,8 +214,7 @@ class GameDay:
 
     @property
     def time_string(self):
-        """Конвертируем реальное время в игровое (9:00 → 23:00)."""
-        progress = self.elapsed / self.duration  # 0.0 → 1.0
+        progress = self.elapsed / self.duration
         total_game_minutes = int(progress * (self.end_hour - self.start_hour) * 60)
         hour = self.start_hour + total_game_minutes // 60
         minute = total_game_minutes % 60
