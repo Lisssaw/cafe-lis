@@ -1,0 +1,8 @@
+[
+    {"id": 1, "name": "Эспрессо",        "price": 12, "cook_time": 4000,  "type": "drink"},
+    {"id": 2, "name": "Капучино",         "price": 18, "cook_time": 6000,  "type": "drink"},
+    {"id": 3, "name": "Латте",            "price": 20, "cook_time": 7000,  "type": "drink"},
+    {"id": 4, "name": "Круассан",         "price": 25, "cook_time": 5000,  "type": "food"},
+    {"id": 5, "name": "Тирамису",         "price": 40, "cook_time": 9000,  "type": "food"},
+    {"id": 6, "name": "Стейк",            "price": 90, "cook_time": 14000, "type": "food"}
+]
